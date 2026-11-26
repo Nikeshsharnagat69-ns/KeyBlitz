@@ -1,25 +1,33 @@
+⚡ KeyBlitz – Typing Speed Tester
 
-# Typing Speed Tester
+A simple and interactive Typing Speed Tester built using Python and Tkinter.
 
-A simple Typing Speed Tester built using Python and Tkinter.
+🚀 Features
+60-second typing challenge
+Live Words Per Minute (WPM) calculation
+Real-time typing accuracy
+Green highlighting for correct characters
+Red highlighting for incorrect characters
+Typing progress bar
+Best WPM score tracking
+Restart and Finish Test options
+Dark-themed graphical interface
+🛠️ Technologies Used
+Python
+Tkinter
+JSON
+💻 How to Run
+Clone this repository:
+bash
+git clone https://github.com/Nikeshsharnagat69-ns/KeyBlitz.git
 
-## Features
-- 60-second typing test
-- Words Per Minute (WPM)
-- Typing accuracy calculation
-- Simple GUI interface
+Open the project folder.
+Run the application:
+bash
+python main.py
 
-## Technologies Used
-- Python
-- Tkinter
+👨‍💻 Author
 
-## How to Run
+Nikesh Sharnagat
 
-1. Clone this repository.
-2. Open the project folder.
-3. Run:
-
-   python main.py
-
-## Author
-Your Name
+⭐ If you like this project, don't forget to star the repository!
