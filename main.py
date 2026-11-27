@@ -1,482 +1,548 @@
 
 import tkinter as tk
-from tkinter import ttk
+from tkinter import ttk, messagebox
 import random
 import time
 import json
 import os
 
+BEST_FILE = "best_score.json"
 
-# ================= SENTENCES =================
-
-difficulty_sentences = {
+PASSAGES = {
     "Easy": [
-        "Python is easy to learn.",
-        "Practice makes a person perfect.",
-        "I love programming.",
-        "Coding is fun and creative.",
-        "Never stop learning new things.",
-        "Technology makes life easier."
+        "Every morning I wake up early and drink a glass of water. I like to read books and learn new things. Practice makes us better every day.",
+        "My family loves spending time together. We play games, watch movies, and share stories. A happy family makes life beautiful.",
+        "The sun rises in the east and gives us light. Birds sing in the trees and flowers bloom in the garden. Nature makes our world beautiful."
     ],
-
     "Medium": [
-        "Python is a powerful programming language.",
-        "Technology makes our daily life easier.",
-        "Consistent practice improves typing speed.",
-        "Programming improves problem solving skills.",
-        "Success comes from consistent practice."
+        "Learning a new skill requires patience and regular practice. Small improvements every day can lead to great results. Never stop trying to achieve your goals.",
+        "Technology has changed the way people communicate and work. Computers help us solve problems, organize information, and discover new opportunities.",
+        "A successful person understands the value of time. Planning your daily activities can improve productivity and help you achieve your dreams."
     ],
-
     "Hard": [
-        "Artificial intelligence is transforming the modern technological world.",
-        "Successful programmers continuously improve their logical thinking abilities.",
-        "Consistency and dedication are essential for achieving professional excellence.",
-        "Software development requires creativity, patience and problem solving skills.",
-        "Cybersecurity protects digital systems from unauthorized access and malicious attacks."
+        "Programming requires logical thinking, creativity, and consistent problem solving. Experienced developers understand that writing readable code is just as important as making it work.",
+        "Modern technology provides extraordinary opportunities for communication, education, and innovation. However, responsible implementation is essential for creating a better digital future.",
+        "Professional development involves continuous learning, effective communication, and adaptability. Extraordinary achievements are usually the result of determination and consistent effort."
     ]
 }
 
 
-# ================= MAIN CLASS =================
-
-class TypingTest:
+class KeyBlitz:
 
     def __init__(self, root):
-
         self.root = root
-        self.root.title("KeyBlitz - Typing Speed Tester")
-        self.root.geometry("750x750")
-        self.root.configure(bg="#1e1e2e")
-        self.root.resizable(False, False)
+        self.root.title("KeyBlitz - Typing Speed Test")
+        self.root.geometry("1050x800")
+        self.root.minsize(850, 700)
+        self.root.configure(bg="#f4f5f9")
 
-        self.total_time = 60
-        self.time_left = 60
+        self.duration = tk.IntVar(value=60)
+        self.difficulty = tk.StringVar(value="Easy")
 
         self.running = False
         self.finished = False
-
         self.start_time = None
-        self.end_time = None
         self.timer_job = None
+        self.time_left = 60
 
-        self.difficulty = tk.StringVar(value="Easy")
-        self.timer_choice = tk.StringVar(value="60")
+        self.words = []
+        self.current_index = 0
+        self.correct_words = 0
+        self.correct_chars = 0
+        self.total_chars = 0
 
         self.best_score = self.load_best()
 
         self.create_ui()
-        self.new_sentence()
+        self.restart_test()
 
-    # ================= UI =================
+    # ---------------- BEST SCORE ----------------
+
+    def load_best(self):
+        try:
+            with open(BEST_FILE, "r") as file:
+                return json.load(file).get("best", 0)
+        except (FileNotFoundError, json.JSONDecodeError, OSError):
+            return 0
+
+    def save_best(self):
+        try:
+            with open(BEST_FILE, "w") as file:
+                json.dump({"best": self.best_score}, file)
+        except OSError:
+            pass
+
+    # ---------------- UI ----------------
 
     def create_ui(self):
 
-        tk.Label(
-            self.root,
-            text="⚡ KEYBLITZ",
-            font=("Arial", 30, "bold"),
-            bg="#1e1e2e",
-            fg="#89b4fa"
-        ).pack(pady=15)
+        header = tk.Frame(self.root, bg="white", height=65)
+        header.pack(fill="x")
+        header.pack_propagate(False)
 
         tk.Label(
-            self.root,
-            text="Improve your typing speed!",
-            font=("Arial", 13),
-            bg="#1e1e2e",
-            fg="white"
-        ).pack()
-
-        # Difficulty Selection
+            header,
+            text="⚡ KeyBlitz",
+            font=("Arial", 24, "bold"),
+            bg="white",
+            fg="#222222"
+        ).pack(side="left", padx=30)
 
         tk.Label(
-            self.root,
-            text="Select Difficulty",
-            font=("Arial", 12, "bold"),
-            bg="#1e1e2e",
-            fg="white"
-        ).pack(pady=8)
+            header,
+            text="TYPING SPEED TEST",
+            font=("Arial", 10, "bold"),
+            bg="white",
+            fg="#888888"
+        ).pack(side="right", padx=30)
 
-        self.difficulty_menu = ttk.Combobox(
-            self.root,
+        main = tk.Frame(self.root, bg="#f4f5f9")
+        main.pack(fill="both", expand=True, padx=35, pady=12)
+
+        tk.Label(
+            main,
+            text="Test your typing skills",
+            font=("Arial", 27, "bold"),
+            bg="#f4f5f9",
+            fg="#222222"
+        ).pack(pady=(2, 3))
+
+        tk.Label(
+            main,
+            text="Read the paragraph and type it correctly.",
+            font=("Arial", 11),
+            bg="#f4f5f9",
+            fg="#777777"
+        ).pack(pady=(0, 10))
+
+        # Settings
+        settings = tk.Frame(main, bg="#f4f5f9")
+        settings.pack(pady=5)
+
+        tk.Label(
+            settings,
+            text="Difficulty:",
+            font=("Arial", 10, "bold"),
+            bg="#f4f5f9"
+        ).pack(side="left", padx=5)
+
+        difficulty_box = ttk.Combobox(
+            settings,
             textvariable=self.difficulty,
             values=["Easy", "Medium", "Hard"],
             state="readonly",
-            font=("Arial", 12),
-            width=15
+            width=12
         )
-
-        self.difficulty_menu.pack(pady=5)
-
-        self.difficulty_menu.bind(
-            "<<ComboboxSelected>>",
-            self.change_difficulty
-        )
-
-        # Timer Selection
+        difficulty_box.pack(side="left", padx=5)
+        difficulty_box.bind("<<ComboboxSelected>>", self.settings_changed)
 
         tk.Label(
-            self.root,
-            text="Select Test Duration",
-            font=("Arial", 12, "bold"),
-            bg="#1e1e2e",
-            fg="white"
-        ).pack(pady=8)
+            settings,
+            text="Time:",
+            font=("Arial", 10, "bold"),
+            bg="#f4f5f9"
+        ).pack(side="left", padx=(20, 5))
 
-        self.timer_menu = ttk.Combobox(
-            self.root,
-            textvariable=self.timer_choice,
-            values=["15", "30", "60", "120"],
+        time_box = ttk.Combobox(
+            settings,
+            textvariable=self.duration,
+            values=[15, 30, 60, 120],
             state="readonly",
-            font=("Arial", 12),
-            width=15
+            width=8
         )
+        time_box.pack(side="left", padx=5)
+        time_box.bind("<<ComboboxSelected>>", self.settings_changed)
 
-        self.timer_menu.pack(pady=5)
+        tk.Label(
+            settings,
+            text="seconds",
+            bg="#f4f5f9",
+            fg="#777777"
+        ).pack(side="left")
 
-        self.timer_menu.bind(
-            "<<ComboboxSelected>>",
-            self.change_timer
-        )
+        # Timer
+        timer_card = tk.Frame(main, bg="white", padx=30, pady=7)
+        timer_card.pack(pady=10)
 
-        # Timer Display
+        tk.Label(
+            timer_card,
+            text="TIME LEFT",
+            font=("Arial", 9, "bold"),
+            bg="white",
+            fg="#888888"
+        ).pack()
 
         self.timer_label = tk.Label(
-            self.root,
-            text="Time: 60s",
-            font=("Arial", 22, "bold"),
-            bg="#1e1e2e",
-            fg="#f9e2af"
+            timer_card,
+            text="60",
+            font=("Arial", 27, "bold"),
+            bg="white",
+            fg="#eab308"
         )
-
-        self.timer_label.pack(pady=12)
-
-        # Progress Bar
-
-        self.progress = ttk.Progressbar(
-            self.root,
-            length=580,
-            maximum=self.total_time,
-            value=self.total_time
-        )
-
-        self.progress.pack(pady=8)
-
-        # Sentence Display
-
-        self.sentence_label = tk.Label(
-            self.root,
-            text="",
-            font=("Arial", 15),
-            bg="#313244",
-            fg="#cdd6f4",
-            wraplength=620,
-            padx=20,
-            pady=25
-        )
-
-        self.sentence_label.pack(
-            padx=30,
-            fill="x",
-            pady=15
-        )
-
-        # Typing Area
-
-        self.entry = tk.Text(
-            self.root,
-            height=5,
-            width=70,
-            font=("Arial", 13),
-            bg="#45475a",
-            fg="white",
-            insertbackground="white",
-            wrap="word"
-        )
-
-        self.entry.pack(pady=15)
-
-        self.entry.tag_config(
-            "correct",
-            foreground="#a6e3a1"
-        )
-
-        self.entry.tag_config(
-            "incorrect",
-            foreground="#f38ba8"
-        )
-
-        self.entry.bind(
-            "<KeyRelease>",
-            self.update_stats
-        )
+        self.timer_label.pack()
 
         # Statistics
+        stats = tk.Frame(main, bg="#f4f5f9")
+        stats.pack(fill="x", pady=7)
 
-        stats = tk.Frame(
-            self.root,
-            bg="#1e1e2e"
+        self.wpm_label = self.make_stat(stats, "WPM", "0")
+        self.cpm_label = self.make_stat(stats, "CPM", "0")
+        self.accuracy_label = self.make_stat(stats, "ACCURACY", "100%")
+        self.best_label = self.make_stat(
+            stats, "BEST WPM", str(self.best_score)
         )
 
-        stats.pack(pady=12)
+        # INPUT BOX - placed before paragraph
+        input_area = tk.Frame(main, bg="#f4f5f9")
+        input_area.pack(fill="x", pady=(8, 10))
 
-        self.wpm_label = tk.Label(
-            stats,
-            text="WPM: 0",
-            font=("Arial", 17, "bold"),
-            bg="#1e1e2e",
-            fg="#a6e3a1"
+        tk.Label(
+            input_area,
+            text="YOUR TYPING BOX",
+            font=("Arial", 11, "bold"),
+            bg="#f4f5f9",
+            fg="#333333"
+        ).pack(anchor="w", pady=(0, 5))
+
+        self.input_entry = tk.Entry(
+            input_area,
+            font=("Arial", 18),
+            bg="white",
+            fg="#222222",
+            insertbackground="#222222",
+            relief="solid",
+            bd=2,
+            highlightthickness=2,
+            highlightbackground="#cccccc",
+            highlightcolor="#eab308",
+            state="normal",
+            takefocus=True
         )
+        self.input_entry.pack(fill="x", ipady=11)
 
-        self.wpm_label.grid(
-            row=0,
-            column=0,
-            padx=25
+        self.input_entry.bind("<KeyRelease>", self.on_typing)
+        self.input_entry.bind("<space>", self.submit_word)
+        self.input_entry.bind("<Return>", self.submit_word)
+
+        tk.Label(
+            input_area,
+            text="Type one word at a time and press SPACE to continue.",
+            font=("Arial", 9),
+            bg="#f4f5f9",
+            fg="#888888"
+        ).pack(anchor="w", pady=4)
+
+        # Paragraph display - fixed height
+        word_card = tk.Frame(
+            main,
+            bg="white",
+            highlightbackground="#dddddd",
+            highlightthickness=1
         )
+        word_card.pack(fill="x", pady=8)
 
-        self.accuracy_label = tk.Label(
-            stats,
-            text="Accuracy: 100%",
-            font=("Arial", 17, "bold"),
-            bg="#1e1e2e",
-            fg="#89b4fa"
+        tk.Label(
+            word_card,
+            text="TYPE THE PARAGRAPH BELOW",
+            font=("Arial", 10, "bold"),
+            bg="white",
+            fg="#888888"
+        ).pack(anchor="w", padx=15, pady=(10, 3))
+
+        self.words_text = tk.Text(
+            word_card,
+            height=5,
+            font=("Arial", 15),
+            wrap="word",
+            bg="white",
+            fg="#555555",
+            relief="flat",
+            padx=15,
+            pady=8,
+            cursor="arrow",
+            state="disabled"
         )
+        self.words_text.pack(fill="x", padx=5, pady=5)
 
-        self.accuracy_label.grid(
-            row=0,
-            column=1,
-            padx=25
+        self.words_text.tag_configure(
+            "current", foreground="#222222", underline=True
         )
-
-        # Best Score
-
-        self.best_label = tk.Label(
-            self.root,
-            text=f"Best WPM: {self.best_score}",
-            font=("Arial", 15, "bold"),
-            bg="#1e1e2e",
-            fg="#f5c2e7"
+        self.words_text.tag_configure(
+            "correct", foreground="#16a34a"
         )
-
-        self.best_label.pack(pady=10)
+        self.words_text.tag_configure(
+            "incorrect", foreground="#ef4444"
+        )
 
         # Buttons
-
-        buttons = tk.Frame(
-            self.root,
-            bg="#1e1e2e"
-        )
-
-        buttons.pack(pady=12)
+        buttons = tk.Frame(main, bg="#f4f5f9")
+        buttons.pack(pady=8)
 
         tk.Button(
             buttons,
-            text="Restart Test",
-            command=self.restart,
-            font=("Arial", 12, "bold"),
-            bg="#89b4fa",
-            fg="#11111b",
-            padx=18,
-            pady=7
-        ).grid(
-            row=0,
-            column=0,
-            padx=10
-        )
+            text="↻ Restart Test",
+            font=("Arial", 11, "bold"),
+            bg="#eab308",
+            fg="#222222",
+            relief="flat",
+            padx=22,
+            pady=9,
+            cursor="hand2",
+            command=self.restart_test
+        ).pack(side="left", padx=7)
 
         tk.Button(
             buttons,
             text="Finish Test",
-            command=self.finish,
-            font=("Arial", 12, "bold"),
-            bg="#a6e3a1",
-            fg="#11111b",
-            padx=18,
-            pady=7
-        ).grid(
-            row=0,
-            column=1,
-            padx=10
+            font=("Arial", 11, "bold"),
+            bg="#222222",
+            fg="white",
+            relief="flat",
+            padx=22,
+            pady=9,
+            cursor="hand2",
+            command=self.finish_test
+        ).pack(side="left", padx=7)
+
+    # ---------------- STAT CARDS ----------------
+
+    def make_stat(self, parent, title, value):
+
+        card = tk.Frame(
+            parent,
+            bg="white",
+            highlightbackground="#eeeeee",
+            highlightthickness=1
         )
+        card.pack(side="left", fill="x", expand=True, padx=5)
 
-        # Result
+        tk.Label(
+            card,
+            text=title,
+            font=("Arial", 9, "bold"),
+            bg="white",
+            fg="#888888"
+        ).pack(pady=(8, 2))
 
-        self.result_label = tk.Label(
-            self.root,
-            text="Start typing to begin!",
-            font=("Arial", 13),
-            bg="#1e1e2e",
-            fg="white"
+        label = tk.Label(
+            card,
+            text=value,
+            font=("Arial", 21, "bold"),
+            bg="white",
+            fg="#222222"
         )
+        label.pack(pady=(0, 8))
 
-        self.result_label.pack(pady=12)
+        return label
 
-    # ================= NEW SENTENCE =================
+    # ---------------- PARAGRAPH ----------------
 
-    def new_sentence(self):
+    def generate_words(self):
 
-        level = self.difficulty.get()
+        passages = PASSAGES[self.difficulty.get()]
+        paragraph = " ".join(random.sample(passages, len(passages)))
 
-        self.sentence = random.choice(
-            difficulty_sentences[level]
-        )
+        self.words = paragraph.split()
+        self.current_index = 0
 
-        self.sentence_label.config(
-            text=self.sentence
-        )
+        self.display_words()
 
-    # ================= DIFFICULTY =================
+    def display_words(self):
 
-    def change_difficulty(self, event=None):
+        self.words_text.config(state="normal")
+        self.words_text.delete("1.0", tk.END)
 
-        if self.running or self.finished:
-            return
+        for i, word in enumerate(self.words):
+            start = self.words_text.index(tk.END)
+            self.words_text.insert(tk.END, word + " ")
+            end = self.words_text.index(tk.END)
 
-        self.restart()
-
-    # ================= TIMER SELECTION =================
-
-    def change_timer(self, event=None):
-
-        if self.running or self.finished:
-            return
-
-        self.total_time = int(
-            self.timer_choice.get()
-        )
-
-        self.restart()
-
-    # ================= START TEST =================
-
-    def start_test(self, event=None):
-
-        if not self.running and not self.finished:
-
-            self.running = True
-
-            self.start_time = time.time()
-
-            self.end_time = (
-                self.start_time + self.total_time
+            self.words_text.tag_add(
+                f"word_{i}", start, f"{end}-1c"
             )
 
-            self.update_timer()
+        self.words_text.config(state="disabled")
+        self.highlight_word()
 
-    # ================= UPDATE TIMER =================
+    def highlight_word(self):
 
-    def update_timer(self):
+        self.words_text.config(state="normal")
+        self.words_text.tag_remove("current", "1.0", tk.END)
 
-        if not self.running:
-            return
-
-        self.time_left = max(
-            0,
-            int(self.end_time - time.time() + 0.999)
-        )
-
-        self.timer_label.config(
-            text=f"Time: {self.time_left}s"
-        )
-
-        self.progress["value"] = self.time_left
-
-        if self.time_left <= 0:
-
-            self.finish()
-
-        else:
-
-            self.timer_job = self.root.after(
-                100,
-                self.update_timer
+        if self.current_index < len(self.words):
+            ranges = self.words_text.tag_ranges(
+                f"word_{self.current_index}"
             )
 
-    # ================= LIVE STATISTICS =================
+            if len(ranges) >= 2:
+                self.words_text.tag_add(
+                    "current", ranges[0], ranges[1]
+                )
+                self.words_text.see(ranges[0])
 
-    def update_stats(self, event=None):
+        self.words_text.config(state="disabled")
+
+    def color_word(self, index, color):
+
+        ranges = self.words_text.tag_ranges(f"word_{index}")
+
+        if len(ranges) >= 2:
+            self.words_text.config(state="normal")
+            self.words_text.tag_add(color, ranges[0], ranges[1])
+            self.words_text.config(state="disabled")
+
+    # ---------------- TYPING ----------------
+
+    def on_typing(self, event=None):
 
         if self.finished:
             return
 
-        self.start_test()
+        if self.input_entry.get() and not self.running:
+            self.start_timer()
 
-        typed = self.entry.get(
-            "1.0",
-            "end-1c"
+        self.update_stats()
+
+    def submit_word(self, event=None):
+
+        if self.finished:
+            return "break"
+
+        typed_word = self.input_entry.get().strip()
+
+        if not typed_word:
+            return "break"
+
+        if not self.running:
+            self.start_timer()
+
+        if self.current_index >= len(self.words):
+            return "break"
+
+        correct_word = self.words[self.current_index]
+
+        self.total_chars += len(typed_word) + 1
+
+        matched = sum(
+            1 for a, b in zip(typed_word, correct_word)
+            if a == b
+        )
+        self.correct_chars += matched
+
+        if typed_word == correct_word:
+            self.correct_words += 1
+            self.color_word(self.current_index, "correct")
+        else:
+            self.color_word(self.current_index, "incorrect")
+
+        self.current_index += 1
+
+        self.input_entry.delete(0, tk.END)
+
+        if self.current_index < len(self.words):
+            self.highlight_word()
+
+        self.update_stats()
+        self.input_entry.focus_set()
+
+        return "break"
+
+    # ---------------- TIMER ----------------
+
+    def start_timer(self):
+
+        if self.running or self.finished:
+            return
+
+        self.running = True
+        self.start_time = time.time()
+        self.countdown()
+
+    def countdown(self):
+
+        if not self.running:
+            return
+
+        elapsed = time.time() - self.start_time
+        self.time_left = max(
+            0, self.duration.get() - int(elapsed)
         )
 
-        self.entry.tag_remove(
-            "correct",
-            "1.0",
-            "end"
-        )
+        self.timer_label.config(text=str(self.time_left))
 
-        self.entry.tag_remove(
-            "incorrect",
-            "1.0",
-            "end"
-        )
+        if self.time_left <= 0:
+            self.finish_test()
+            return
 
-        for i, char in enumerate(typed):
+        self.timer_job = self.root.after(200, self.countdown)
 
-            start = f"1.0+{i}c"
-            end = f"1.0+{i+1}c"
+    # ---------------- STATISTICS ----------------
 
-            if (
-                i < len(self.sentence)
-                and char == self.sentence[i]
-            ):
+    def update_stats(self):
 
-                self.entry.tag_add(
-                    "correct",
-                    start,
-                    end
-                )
+        elapsed = 0
+        if self.start_time:
+            elapsed = time.time() - self.start_time
 
-            else:
+        minutes = max(elapsed / 60, 1 / 60)
 
-                self.entry.tag_add(
-                    "incorrect",
-                    start,
-                    end
-                )
+        typed_chars = self.total_chars + len(self.input_entry.get())
 
-        elapsed = max(
-            1,
-            time.time() - self.start_time
-        )
+        cpm = int(typed_chars / minutes)
+        wpm = int((self.correct_chars / 5) / minutes)
 
-        correct_chars = sum(
-            1 for i, char in enumerate(typed)
-            if (
-                i < len(self.sentence)
-                and char == self.sentence[i]
+        accuracy = 100
+        if typed_chars > 0:
+            accuracy = min(
+                100, int(self.correct_chars / typed_chars * 100)
             )
-        )
 
-        wpm = round(
-            len(typed.split()) / (elapsed / 60)
-        )
+        self.wpm_label.config(text=str(wpm))
+        self.cpm_label.config(text=str(cpm))
+        self.accuracy_label.config(text=f"{accuracy}%")
 
-        accuracy = (
-            round(
-                correct_chars / len(typed) * 100
-            )
-            if typed else 100
-        )
+        if wpm > self.best_score:
+            self.best_score = wpm
+            self.best_label.config(text=str(wpm))
+            self.save_best()
 
-        self.wpm_label.config(
-            text=f"WPM: {wpm}"
-        )
+    # ---------------- RESTART ----------------
 
-        self.accuracy_label.config(
-            text=f"Accuracy: {accuracy}%"
-        )
+    def settings_changed(self, event=None):
+        self.restart_test()
 
-    # ================= FINISH TEST =================
+    def restart_test(self):
 
-    def finish(self):
+        if self.timer_job:
+            self.root.after_cancel(self.timer_job)
+            self.timer_job = None
+
+        self.running = False
+        self.finished = False
+        self.start_time = None
+
+        self.time_left = int(self.duration.get())
+
+        self.correct_words = 0
+        self.correct_chars = 0
+        self.total_chars = 0
+
+        self.timer_label.config(text=str(self.time_left))
+        self.wpm_label.config(text="0")
+        self.cpm_label.config(text="0")
+        self.accuracy_label.config(text="100%")
+        self.best_label.config(text=str(self.best_score))
+
+        self.input_entry.config(state="normal")
+        self.input_entry.delete(0, tk.END)
+
+        self.generate_words()
+
+        self.root.after(200, self.input_entry.focus_set)
+
+    # ---------------- FINISH ----------------
+
+    def finish_test(self):
 
         if self.finished:
             return
@@ -484,188 +550,28 @@ class TypingTest:
         self.running = False
         self.finished = True
 
-        if self.timer_job is not None:
-
-            self.root.after_cancel(
-                self.timer_job
-            )
-
+        if self.timer_job:
+            self.root.after_cancel(self.timer_job)
             self.timer_job = None
 
-        typed = self.entry.get(
-            "1.0",
-            "end-1c"
+        self.update_stats()
+        self.input_entry.config(state="disabled")
+
+        self.words_text.config(state="normal")
+        self.words_text.tag_remove("current", "1.0", tk.END)
+        self.words_text.config(state="disabled")
+
+        messagebox.showinfo(
+            "KeyBlitz - Result",
+            "Typing Test Completed!\n\n"
+            f"WPM: {self.wpm_label.cget('text')}\n"
+            f"CPM: {self.cpm_label.cget('text')}\n"
+            f"Accuracy: {self.accuracy_label.cget('text')}\n"
+            f"Best WPM: {self.best_score}"
         )
 
-        elapsed = (
-            min(
-                self.total_time,
-                time.time() - self.start_time
-            )
-            if self.start_time else 0
-        )
-
-        elapsed = max(1, elapsed)
-
-        correct_chars = sum(
-            1 for i, char in enumerate(typed)
-            if (
-                i < len(self.sentence)
-                and char == self.sentence[i]
-            )
-        )
-
-        wpm = round(
-            len(typed.split()) / (elapsed / 60)
-        )
-
-        accuracy = (
-            round(
-                correct_chars / len(typed) * 100
-            )
-            if typed else 0
-        )
-
-        self.wpm_label.config(
-            text=f"WPM: {wpm}"
-        )
-
-        self.accuracy_label.config(
-            text=f"Accuracy: {accuracy}%"
-        )
-
-        if wpm > self.best_score:
-
-            self.best_score = wpm
-
-            self.save_best()
-
-            self.best_label.config(
-                text=f"Best WPM: {self.best_score}"
-            )
-
-        self.result_label.config(
-            text=(
-                f"Test Complete! WPM: {wpm} | "
-                f"Accuracy: {accuracy}%"
-            )
-        )
-
-        self.entry.config(
-            state="disabled"
-        )
-
-    # ================= RESTART TEST =================
-
-    def restart(self):
-
-        if self.timer_job is not None:
-
-            self.root.after_cancel(
-                self.timer_job
-            )
-
-            self.timer_job = None
-
-        self.running = False
-        self.finished = False
-
-        self.total_time = int(
-            self.timer_choice.get()
-        )
-
-        self.time_left = self.total_time
-
-        self.start_time = None
-        self.end_time = None
-
-        self.entry.config(
-            state="normal"
-        )
-
-        self.entry.delete(
-            "1.0",
-            "end"
-        )
-
-        self.new_sentence()
-
-        self.timer_label.config(
-            text=f"Time: {self.total_time}s"
-        )
-
-        self.progress["maximum"] = self.total_time
-
-        self.progress["value"] = self.total_time
-
-        self.wpm_label.config(
-            text="WPM: 0"
-        )
-
-        self.accuracy_label.config(
-            text="Accuracy: 100%"
-        )
-
-        self.result_label.config(
-            text="Start typing to begin!"
-        )
-
-    # ================= LOAD BEST SCORE =================
-
-    def load_best(self):
-
-        try:
-
-            with open(
-                "best_score.json",
-                "r"
-            ) as file:
-
-                data = json.load(file)
-
-                return data.get(
-                    "best_wpm",
-                    0
-                )
-
-        except (
-            FileNotFoundError,
-            json.JSONDecodeError,
-            OSError
-        ):
-
-            return 0
-
-    # ================= SAVE BEST SCORE =================
-
-    def save_best(self):
-
-        try:
-
-            with open(
-                "best_score.json",
-                "w"
-            ) as file:
-
-                json.dump(
-                    {"best_wpm": self.best_score},
-                    file,
-                    indent=4
-                )
-
-        except OSError:
-
-            self.result_label.config(
-                text="Could not save best score!"
-            )
-
-
-# ================= RUN APPLICATION =================
 
 if __name__ == "__main__":
-
     root = tk.Tk()
-
-    app = TypingTest(root)
-
+    app = KeyBlitz(root)
     root.mainloop()
