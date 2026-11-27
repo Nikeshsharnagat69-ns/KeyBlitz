@@ -5,6 +5,12 @@ import random
 import time
 import json
 import os
+import threading
+
+try:
+    import winsound
+except ImportError:
+    winsound = None
 
 BEST_FILE = "best_score.json"
 
@@ -38,6 +44,7 @@ class KeyBlitz:
 
         self.duration = tk.IntVar(value=60)
         self.difficulty = tk.StringVar(value="Easy")
+        self.sound_enabled = tk.BooleanVar(value=True)
 
         self.running = False
         self.finished = False
@@ -52,6 +59,9 @@ class KeyBlitz:
         self.total_chars = 0
 
         self.best_score = self.load_best()
+
+        # Prevent sound effects from overlapping.
+        self.sound_lock = threading.Lock()
 
         self.create_ui()
         self.restart_test()
@@ -160,6 +170,13 @@ class KeyBlitz:
             fg="#777777"
         ).pack(side="left")
 
+        self.sound_toggle = ttk.Checkbutton(
+            settings,
+            text="Sound ON/OFF",
+            variable=self.sound_enabled
+        )
+        self.sound_toggle.pack(side="left", padx=(18, 5))
+
         # Timer
         timer_card = tk.Frame(main, bg="white", padx=30, pady=7)
         timer_card.pack(pady=10)
@@ -181,7 +198,7 @@ class KeyBlitz:
         )
         self.timer_label.pack()
 
-        # Animated timer progress bar
+        # Timer progress bar
         self.progress_canvas = tk.Canvas(
             timer_card,
             width=260,
@@ -191,11 +208,17 @@ class KeyBlitz:
             bd=0
         )
         self.progress_canvas.pack(pady=(5, 3))
+
         self.progress_canvas.create_rectangle(
-            0, 0, 260, 9, fill="#f1f1f1", outline=""
+            0, 0, 260, 9,
+            fill="#f1f1f1",
+            outline=""
         )
+
         self.progress_fill = self.progress_canvas.create_rectangle(
-            0, 0, 260, 9, fill="#eab308", outline=""
+            0, 0, 260, 9,
+            fill="#eab308",
+            outline=""
         )
 
         # Statistics
@@ -209,7 +232,7 @@ class KeyBlitz:
             stats, "BEST WPM", str(self.best_score)
         )
 
-        # INPUT BOX - placed before paragraph
+        # Typing input
         input_area = tk.Frame(main, bg="#f4f5f9")
         input_area.pack(fill="x", pady=(8, 10))
 
@@ -249,7 +272,7 @@ class KeyBlitz:
             fg="#888888"
         ).pack(anchor="w", pady=4)
 
-        # Paragraph display - fixed height
+        # Paragraph display
         word_card = tk.Frame(
             main,
             bg="white",
@@ -282,13 +305,17 @@ class KeyBlitz:
         self.words_text.pack(fill="x", padx=5, pady=5)
 
         self.words_text.tag_configure(
-            "current", foreground="#222222", underline=True
+            "current",
+            foreground="#222222",
+            underline=True
         )
         self.words_text.tag_configure(
-            "correct", foreground="#16a34a"
+            "correct",
+            foreground="#16a34a"
         )
         self.words_text.tag_configure(
-            "incorrect", foreground="#ef4444"
+            "incorrect",
+            foreground="#ef4444"
         )
 
         # Buttons
@@ -357,7 +384,9 @@ class KeyBlitz:
     def generate_words(self):
 
         passages = PASSAGES[self.difficulty.get()]
-        paragraph = " ".join(random.sample(passages, len(passages)))
+        paragraph = " ".join(
+            random.sample(passages, len(passages))
+        )
 
         self.words = paragraph.split()
         self.current_index = 0
@@ -375,7 +404,9 @@ class KeyBlitz:
             end = self.words_text.index(tk.END)
 
             self.words_text.tag_add(
-                f"word_{i}", start, f"{end}-1c"
+                f"word_{i}",
+                start,
+                f"{end}-1c"
             )
 
         self.words_text.config(state="disabled")
@@ -393,7 +424,9 @@ class KeyBlitz:
 
             if len(ranges) >= 2:
                 self.words_text.tag_add(
-                    "current", ranges[0], ranges[1]
+                    "current",
+                    ranges[0],
+                    ranges[1]
                 )
                 self.words_text.see(ranges[0])
 
@@ -405,8 +438,72 @@ class KeyBlitz:
 
         if len(ranges) >= 2:
             self.words_text.config(state="normal")
-            self.words_text.tag_add(color, ranges[0], ranges[1])
+            self.words_text.tag_add(
+                color,
+                ranges[0],
+                ranges[1]
+            )
             self.words_text.config(state="disabled")
+
+    # ---------------- SOUND EFFECTS ----------------
+
+    def play_sound(self, sound_type):
+        """
+        Play different sound patterns in a background thread.
+        This prevents typing and the timer from freezing.
+        """
+
+        if not self.sound_enabled.get():
+            return
+
+        if winsound is None:
+            return
+
+        sound_patterns = {
+            # Correct word: two high positive notes
+            "correct": [
+                (880, 70),
+                (1175, 100)
+            ],
+
+            # Incorrect word: two low error notes
+            "incorrect": [
+                (220, 130),
+                (165, 170)
+            ],
+
+            # Finished test: four ascending success notes
+            "finish": [
+                (523, 100),
+                (659, 100),
+                (784, 100),
+                (1047, 220)
+            ]
+        }
+
+        pattern = sound_patterns.get(sound_type)
+
+        if not pattern:
+            return
+
+        def sound_worker():
+            # Lock prevents different sound patterns from overlapping.
+            with self.sound_lock:
+                for frequency, duration in pattern:
+                    if not self.sound_enabled.get():
+                        break
+
+                    try:
+                        winsound.Beep(frequency, duration)
+                    except Exception:
+                        break
+
+                    time.sleep(0.025)
+
+        threading.Thread(
+            target=sound_worker,
+            daemon=True
+        ).start()
 
     # ---------------- TYPING ----------------
 
@@ -444,13 +541,16 @@ class KeyBlitz:
             1 for a, b in zip(typed_word, correct_word)
             if a == b
         )
+
         self.correct_chars += matched
 
         if typed_word == correct_word:
             self.correct_words += 1
             self.color_word(self.current_index, "correct")
+            self.play_sound("correct")
         else:
             self.color_word(self.current_index, "incorrect")
+            self.play_sound("incorrect")
 
         self.current_index += 1
 
@@ -473,6 +573,7 @@ class KeyBlitz:
 
         self.running = True
         self.start_time = time.time()
+
         self.countdown()
 
     def countdown(self):
@@ -481,8 +582,10 @@ class KeyBlitz:
             return
 
         elapsed = time.time() - self.start_time
+
         self.time_left = max(
-            0, self.duration.get() - int(elapsed)
+            0,
+            self.duration.get() - int(elapsed)
         )
 
         self.timer_label.config(text=str(self.time_left))
@@ -492,24 +595,45 @@ class KeyBlitz:
             self.finish_test()
             return
 
-        self.timer_job = self.root.after(200, self.countdown)
+        self.timer_job = self.root.after(
+            200,
+            self.countdown
+        )
 
     def update_timer_animation(self):
-        """Update the timer bar and give the final 10 seconds a subtle pulse."""
+
         total_time = max(int(self.duration.get()), 1)
-        remaining_ratio = max(0, min(1, self.time_left / total_time))
+
+        remaining_ratio = max(
+            0,
+            min(1, self.time_left / total_time)
+        )
+
         bar_width = 260 * remaining_ratio
 
-        bar_color = "#ef4444" if self.time_left <= 10 else "#eab308"
-        self.progress_canvas.coords(
-            self.progress_fill, 0, 0, bar_width, 9
+        bar_color = (
+            "#ef4444"
+            if self.time_left <= 10
+            else "#eab308"
         )
+
+        self.progress_canvas.coords(
+            self.progress_fill,
+            0, 0,
+            bar_width, 9
+        )
+
         self.progress_canvas.itemconfig(
-            self.progress_fill, fill=bar_color
+            self.progress_fill,
+            fill=bar_color
         )
 
         if self.time_left <= 10:
-            pulse_color = "#ef4444" if int(time.time() * 2) % 2 == 0 else "#f97316"
+            pulse_color = (
+                "#ef4444"
+                if int(time.time() * 2) % 2 == 0
+                else "#f97316"
+            )
             self.timer_label.config(fg=pulse_color)
         else:
             self.timer_label.config(fg="#eab308")
@@ -519,20 +643,29 @@ class KeyBlitz:
     def update_stats(self):
 
         elapsed = 0
+
         if self.start_time:
             elapsed = time.time() - self.start_time
 
         minutes = max(elapsed / 60, 1 / 60)
 
-        typed_chars = self.total_chars + len(self.input_entry.get())
+        typed_chars = (
+            self.total_chars +
+            len(self.input_entry.get())
+        )
 
         cpm = int(typed_chars / minutes)
-        wpm = int((self.correct_chars / 5) / minutes)
+
+        wpm = int(
+            (self.correct_chars / 5) / minutes
+        )
 
         accuracy = 100
+
         if typed_chars > 0:
             accuracy = min(
-                100, int(self.correct_chars / typed_chars * 100)
+                100,
+                int(self.correct_chars / typed_chars * 100)
             )
 
         self.wpm_label.config(text=str(wpm))
@@ -565,8 +698,13 @@ class KeyBlitz:
         self.correct_chars = 0
         self.total_chars = 0
 
-        self.timer_label.config(text=str(self.time_left), fg="#eab308")
+        self.timer_label.config(
+            text=str(self.time_left),
+            fg="#eab308"
+        )
+
         self.update_timer_animation()
+
         self.wpm_label.config(text="0")
         self.cpm_label.config(text="0")
         self.accuracy_label.config(text="100%")
@@ -577,7 +715,10 @@ class KeyBlitz:
 
         self.generate_words()
 
-        self.root.after(200, self.input_entry.focus_set)
+        self.root.after(
+            200,
+            self.input_entry.focus_set
+        )
 
     # ---------------- FINISH ----------------
 
@@ -594,10 +735,17 @@ class KeyBlitz:
             self.timer_job = None
 
         self.update_stats()
+
         self.input_entry.config(state="disabled")
 
+        self.play_sound("finish")
+
         self.words_text.config(state="normal")
-        self.words_text.tag_remove("current", "1.0", tk.END)
+        self.words_text.tag_remove(
+            "current",
+            "1.0",
+            tk.END
+        )
         self.words_text.config(state="disabled")
 
         messagebox.showinfo(
