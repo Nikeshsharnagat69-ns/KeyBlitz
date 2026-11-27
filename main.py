@@ -181,6 +181,23 @@ class KeyBlitz:
         )
         self.timer_label.pack()
 
+        # Animated timer progress bar
+        self.progress_canvas = tk.Canvas(
+            timer_card,
+            width=260,
+            height=9,
+            bg="#f1f1f1",
+            highlightthickness=0,
+            bd=0
+        )
+        self.progress_canvas.pack(pady=(5, 3))
+        self.progress_canvas.create_rectangle(
+            0, 0, 260, 9, fill="#f1f1f1", outline=""
+        )
+        self.progress_fill = self.progress_canvas.create_rectangle(
+            0, 0, 260, 9, fill="#eab308", outline=""
+        )
+
         # Statistics
         stats = tk.Frame(main, bg="#f4f5f9")
         stats.pack(fill="x", pady=7)
@@ -469,12 +486,33 @@ class KeyBlitz:
         )
 
         self.timer_label.config(text=str(self.time_left))
+        self.update_timer_animation()
 
         if self.time_left <= 0:
             self.finish_test()
             return
 
         self.timer_job = self.root.after(200, self.countdown)
+
+    def update_timer_animation(self):
+        """Update the timer bar and give the final 10 seconds a subtle pulse."""
+        total_time = max(int(self.duration.get()), 1)
+        remaining_ratio = max(0, min(1, self.time_left / total_time))
+        bar_width = 260 * remaining_ratio
+
+        bar_color = "#ef4444" if self.time_left <= 10 else "#eab308"
+        self.progress_canvas.coords(
+            self.progress_fill, 0, 0, bar_width, 9
+        )
+        self.progress_canvas.itemconfig(
+            self.progress_fill, fill=bar_color
+        )
+
+        if self.time_left <= 10:
+            pulse_color = "#ef4444" if int(time.time() * 2) % 2 == 0 else "#f97316"
+            self.timer_label.config(fg=pulse_color)
+        else:
+            self.timer_label.config(fg="#eab308")
 
     # ---------------- STATISTICS ----------------
 
@@ -527,7 +565,8 @@ class KeyBlitz:
         self.correct_chars = 0
         self.total_chars = 0
 
-        self.timer_label.config(text=str(self.time_left))
+        self.timer_label.config(text=str(self.time_left), fg="#eab308")
+        self.update_timer_animation()
         self.wpm_label.config(text="0")
         self.cpm_label.config(text="0")
         self.accuracy_label.config(text="100%")
